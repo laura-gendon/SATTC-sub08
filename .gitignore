@@ -43,6 +43,8 @@ data/.cache/
 results/*
 !results/sattc_band_sub08/
 !results/sattc_band_sub08/**
+!results/sattc_temporal_sub08/
+!results/sattc_temporal_sub08/**
 
 # Standalone packaged delivery snapshots (kept outside this repo)
 _delivery_*/

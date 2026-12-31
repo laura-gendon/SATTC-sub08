@@ -1,0 +1,84 @@
+{
+  "timestamp": "2026-12-30 23:44:58",
+  "elapsed_sec": 298.31,
+  "device": "cuda",
+  "gpu_name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+  "python_version": "3.12.2",
+  "torch_version": "2.7.0+cu128",
+  "scipy_version": "1.18.0",
+  "numpy_version": "2.5.1",
+  "dataset": "THINGS-EEG2 preprocessed_eeg/sub-08/test.npy",
+  "eeg_shape_averaged": [
+    200,
+    63,
+    250
+  ],
+  "image_features": "data/things_eeg/image_feature/ViT-H-14_features_test.pt",
+  "image_features_sha256": "2d772e733ae9afe01f60547c38f0026a094347aa56fefd77cf375cf53667cdc9",
+  "checkpoint": "data/checkpoints/sub-08_final.pth",
+  "checkpoint_sha256": "fa3cb140c07f1c687ec6fa27c83cda835d6cf18ba31d07df044a4ee48ccb7460",
+  "model_meta": {
+    "n_keys": 67,
+    "n_params": 3641413,
+    "logit_scale_raw": 4.076362133026123,
+    "logit_scale_exp": 58.930694580078125,
+    "num_subjects": 9,
+    "use_swl": false
+  },
+  "subject_id_used": 8,
+  "baselines": {
+    "raw_cosine": {
+      "top1": 0.405,
+      "top1_pct": 40.5,
+      "top1_hits": 81,
+      "top5": 0.74,
+      "top5_pct": 74.0,
+      "top5_hits": 148
+    },
+    "sattc_full": {
+      "top1": 0.405,
+      "top1_pct": 40.5,
+      "top1_hits": 81,
+      "top5": 0.675,
+      "top5_pct": 67.5,
+      "top5_hits": 135
+    },
+    "sattc_nosaw": {
+      "top1": 0.465,
+      "top1_pct": 46.5,
+      "top1_hits": 93,
+      "top5": 0.805,
+      "top5_pct": 80.5,
+      "top5_hits": 161
+    }
+  },
+  "sattc_config_defaults": {
+    "saw_shrink": 0.6,
+    "global_whiten_auto_shrink": 0.5,
+    "csls_k": 12,
+    "csls_kmin": 5,
+    "csls_kmax": 20,
+    "csls_alpha": 1.0,
+    "csls_m": 10,
+    "csls_k_side": 12,
+    "csls_col_alpha": 1.2,
+    "csls_col_m": 20,
+    "csls_col_kmin": 8,
+    "csls_col_kmax": 24,
+    "pre_csls_row_safe_k": 35,
+    "pre_csls_col_safe_k": 35,
+    "poe_beta": 1.9
+  },
+  "atms_phase2_top2_rois": [
+    "T2_152-300ms__theta",
+    "T2_152-300ms__beta"
+  ],
+  "phase3_selected_rois": [
+    "T2_152-300ms__theta",
+    "T2_152-300ms__beta",
+    "T1_52-152ms__alpha"
+  ],
+  "mc_repeats": 10,
+  "rng_base_seed": 20261230,
+  "bootstrap_samples": 5000
+}
