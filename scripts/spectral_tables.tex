@@ -1,0 +1,42 @@
+\documentclass{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+
+\newcommand{\sig}{\textcolor{black}{\textbf{是}}}
+\newcommand{\nsig}{\textcolor{gray}{否}}
+\newcommand{\mc}[1]{\multicolumn{2}{c}{#1}}
+
+\title{频谱消融与扰动实验：组级统计（N = 10 被试，每被试 5-seed 平均）}
+\date{}
+
+\begin{document}
+\maketitle
+\noindent
+对每个被试先对 5 个训练种子的 Top-1/Top-5 取平均，再按频带计算扰动相对未扰动基线的下降 $\Delta$（pp），以被试为单位做对照检验。\textbf{均值 $\overline{\Delta}$}（pp）为跨 10 名被试的平均下降；\textbf{q} 为各 block（模式 $\times$ 扰动 $\times$ Top-1/Top-5，$m=7$ 个频带）内经 Benjamini-Hochberg FDR 校正后的值，q < 0.05 记为 FDR 显著。显著性列：\textcolor{gray}{否} = 不显著。
+
+\section{置零扰动（zero）}
+\subsection{Intra -- Top-1}
+\subsubsection*{Intra -- Top-1}
+\begin{table}[h]\centering\caption{Zero, Intra, Top-1}\label{tab:z-intra-t1}
+\begin{tabular}{lcc}
+\toprule
+频段 & mean $\Delta$ (pp) & q \\
+\midrule
+delta      & $-22.77$ & $4.6\times10^{-9}$ & \sig \\
+theta      & $-32.09$ & $2.4\times10^{-7}$ & \sig \\
+alpha      & $-20.87$ & $2.8\times10^{-6}$ & \sig \\
+beta       & $-24.68$ & $1.6\times10^{-6}$ & \sig \\
+low\_gamma & $-1.97$  & $2.2\times10^{-4}$ & \sig \\
+gamma      & $-0.02$  & $0.542$            & \nsig \\
+high\_gamma& $+0.21$  & $0.907$            & \nsig \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+
+
+\end{document}

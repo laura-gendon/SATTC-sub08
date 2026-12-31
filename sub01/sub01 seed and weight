@@ -1,0 +1,4 @@
+# sub-01 experiment seed / weight (same as sub01-zero-bands meta)
+seed: 42
+checkpoint: data/checkpoints/sub-01/intra-subjects_sub-01_seed42_checkpoint_test_best.pth
+# alternate (seed3407): data/checkpoints/sub-01/intra-subjects_sub-01_seed3407_checkpoint_test_best.pth

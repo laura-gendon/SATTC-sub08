@@ -1,0 +1,295 @@
+"""
+Predicted figures for band-ablation study (schematic only, not measured).
+
+Group 1 — Band importance via zeroing:
+  For each band, compare Acc(original) vs Acc(band-zero).
+  Larger drop ⇒ that band carries more task-relevant information.
+
+Group 2 — Effect of power-matched Gaussian noise vs zeroing (3 cases):
+  Fig A: Acc_noise ≈ Acc_zero          (noise same as zero)
+  Fig B: Acc_noise > Acc_zero           (noise improves over zero)
+  Fig C: Acc_noise < Acc_zero           (noise worse than zero)
+
+Metrics: Top-1 / Top-5 = NeuroBridge retrieval accuracy.
+
+Run:
+  python scripts/figure
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+BANDS = ["delta", "theta", "alpha", "beta", "low_gamma", "gamma", "high_gamma"]
+
+
+def _annotate_bars(ax, bars, fmt="{:.1f}"):
+    for b in bars:
+        h = b.get_height()
+        ax.annotate(
+            fmt.format(h),
+            xy=(b.get_x() + b.get_width() / 2, h),
+            xytext=(0, 3),
+            textcoords="offset points",
+            ha="center",
+            va="bottom",
+            fontsize=8,
+        )
+
+
+def save_fig(fig, path: str) -> None:
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    fig.tight_layout()
+    fig.savefig(path, bbox_inches="tight", dpi=200)
+    plt.close(fig)
+    print(f"Saved: {path}")
+
+
+# ---------------------------------------------------------------------------
+# Group 1: multi-band zero vs original
+# ---------------------------------------------------------------------------
+def draw_group1_band_importance(out_dir: str) -> None:
+    """
+    Predicted sketch: different bands cause different accuracy drops when zeroed.
+    Drop labels show (zero - ori) so more negative = more important.
+    """
+    ori_top1 = np.full(len(BANDS), 28.0)
+    # schematic drops: beta large, alpha small, etc. (placeholders)
+    zero_top1 = np.array([24.5, 25.0, 27.2, 18.0, 22.0, 23.5, 26.0])
+
+    ori_top5 = np.full(len(BANDS), 58.0)
+    zero_top5 = np.array([53.0, 54.0, 56.8, 42.0, 48.0, 51.0, 55.0])
+
+    x = np.arange(len(BANDS))
+    width = 0.35
+
+    fig, axes = plt.subplots(2, 1, figsize=(11, 8.5), sharex=True)
+
+    ax = axes[0]
+    b1 = ax.bar(x - width / 2, ori_top1, width, label="Original", color="#4C72B0")
+    b2 = ax.bar(x + width / 2, zero_top1, width, label="Band Zero", color="#C44E52")
+    ax.set_ylabel("Top-1 Acc (%)")
+    ax.set_title(
+        "Group 1 (PREDICTION): Acc after zeroing each band vs original\n"
+        "Larger drop ⇒ band carries more decoding-relevant information"
+    )
+    ax.legend()
+    ax.set_ylim(0, max(ori_top1) * 1.35)
+    for i, (o, z) in enumerate(zip(ori_top1, zero_top1)):
+        ax.annotate(
+            f"Δ{z - o:+.1f}",
+            xy=(i + width / 2, z),
+            xytext=(0, 4),
+            textcoords="offset points",
+            ha="center",
+            fontsize=8,
+            color="#333333",
+        )
+
+    ax = axes[1]
+    ax.bar(x - width / 2, ori_top5, width, label="Original", color="#4C72B0")
+    ax.bar(x + width / 2, zero_top5, width, label="Band Zero", color="#C44E52")
+    ax.set_ylabel("Top-5 Acc (%)")
+    ax.set_xticks(x)
+    ax.set_xticklabels(BANDS, rotation=20, ha="right")
+    ax.set_xlabel("Zeroed frequency band")
+    ax.legend()
+    ax.set_ylim(0, max(ori_top5) * 1.35)
+    for i, (o, z) in enumerate(zip(ori_top5, zero_top5)):
+        ax.annotate(
+            f"Δ{z - o:+.1f}",
+            xy=(i + width / 2, z),
+            xytext=(0, 4),
+            textcoords="offset points",
+            ha="center",
+            fontsize=8,
+            color="#333333",
+        )
+
+    fig.text(
+        0.5,
+        -0.02,
+        "PREDICTION only. Example: beta large drop → important; "
+        "alpha tiny drop → little task info / redundancy.\n"
+        "Top-1/Top-5 = NeuroBridge retrieval accuracy metrics.",
+        ha="center",
+        va="top",
+        fontsize=10,
+    )
+    save_fig(fig, os.path.join(out_dir, "group1_band_importance_ori_vs_zero.png"))
+
+    # Drop-only summary (importance ranking)
+    drop1 = ori_top1 - zero_top1
+    order = np.argsort(-drop1)
+    fig, ax = plt.subplots(figsize=(9, 4.5))
+    ax.bar([BANDS[i] for i in order], drop1[order], color="#DD8452")
+    ax.set_ylabel("Top-1 Acc drop (Original − Zero) [%]")
+    ax.set_title("Group 1 (PREDICTION): Band importance ranking by accuracy drop")
+    ax.set_xlabel("Frequency band (sorted by predicted importance)")
+    for i, v in enumerate(drop1[order]):
+        ax.annotate(f"{v:.1f}", xy=(i, v), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=9)
+    fig.text(
+        0.5,
+        -0.08,
+        "Higher bar ⇒ zeroing hurts more ⇒ band more important for decoding (schematic).",
+        ha="center",
+        fontsize=10,
+    )
+    save_fig(fig, os.path.join(out_dir, "group1_band_importance_ranking.png"))
+
+
+# ---------------------------------------------------------------------------
+# Group 2: three-way comparison format (Original / Zero / Treatment)
+# ---------------------------------------------------------------------------
+def _draw_three_condition_case(
+    out_path: str,
+    title: str,
+    subtitle: str,
+    interpretation: str,
+    top1: np.ndarray,
+    top5: np.ndarray,
+    third_label: str,
+    delta_name: str,
+) -> None:
+    conditions = ["Original", "Band Zero", third_label]
+    x = np.arange(3)
+    width = 0.35
+
+    fig, ax = plt.subplots(figsize=(8, 5.2))
+    bars1 = ax.bar(x - width / 2, top1, width, label="Top-1 Acc (%)", color="#4C72B0")
+    bars2 = ax.bar(x + width / 2, top5, width, label="Top-5 Acc (%)", color="#55A868")
+    ax.set_ylabel("Accuracy (%)")
+    ax.set_title(f"{title}\n{subtitle}")
+    ax.set_xticks(x)
+    ax.set_xticklabels(conditions)
+    ax.legend(loc="upper right")
+    ax.set_ylim(0, max(top5.max(), top1.max()) * 1.4)
+    _annotate_bars(ax, bars1)
+    _annotate_bars(ax, bars2)
+
+    ax.annotate(
+        "",
+        xy=(2 - width / 2, top1[2]),
+        xytext=(1 - width / 2, top1[1]),
+        arrowprops=dict(arrowstyle="<->", color="#333333", lw=1.2),
+    )
+    ax.text(
+        1.5,
+        max(top1[1], top1[2]) + 2.5,
+        f"{delta_name} − Zero (Top-1) = {top1[2] - top1[1]:+.1f}",
+        ha="center",
+        fontsize=9,
+    )
+
+    fig.text(0.5, -0.06, interpretation, ha="center", va="top", fontsize=10)
+    save_fig(fig, out_path)
+
+
+def draw_group2_noise_scenarios(out_dir: str, band: str = "alpha") -> None:
+    """Power-matched complex Gaussian noise (existing Group 2)."""
+    third = "Power-matched\nNoise"
+    _draw_three_condition_case(
+        os.path.join(out_dir, "group2_caseA_noise_same_as_zero.png"),
+        f"Group 2-A (PREDICTION, band={band})",
+        "Acc_noise ≈ Acc_zero  (noise does NOT improve over zeroing)",
+        "Interpretation: replacing the band with power-matched noise ≈ wiping it.\n"
+        "Power alone does not restore accuracy ⇒ structured band info was already gone either way;\n"
+        "or this band contributes little beyond what zero/noise both remove.",
+        top1=np.array([28.0, 20.0, 20.2]),
+        top5=np.array([58.0, 45.0, 45.3]),
+        third_label=third,
+        delta_name="Noise",
+    )
+    _draw_three_condition_case(
+        os.path.join(out_dir, "group2_caseB_noise_higher_than_zero.png"),
+        f"Group 2-B (PREDICTION, band={band})",
+        "Acc_noise > Acc_zero  (noise improves decoding vs direct zeroing)",
+        "Interpretation: keeping band POWER (via noise) helps more than zeroing.\n"
+        "Part of the zeroing drop was a power / energy confound, not pure information loss.\n"
+        "Compare also to Original: if noise ≈ original, info may be weak; if noise still << original, structure matters too.",
+        top1=np.array([28.0, 18.0, 25.0]),
+        top5=np.array([58.0, 40.0, 52.0]),
+        third_label=third,
+        delta_name="Noise",
+    )
+    _draw_three_condition_case(
+        os.path.join(out_dir, "group2_caseC_noise_lower_than_zero.png"),
+        f"Group 2-C (PREDICTION, band={band})",
+        "Acc_noise < Acc_zero  (noise lowers accuracy vs direct zeroing)",
+        "Interpretation: injecting band-limited noise hurts more than silence.\n"
+        "Noise may act as interference / distractor in that band for the decoder.\n"
+        "Suggests the model is sensitive to unstructured energy in this frequency range.",
+        top1=np.array([28.0, 22.0, 15.0]),
+        top5=np.array([58.0, 48.0, 35.0]),
+        third_label=third,
+        delta_name="Noise",
+    )
+
+
+def draw_group2_mu_sigma_perturb_scenarios(out_dir: str, band: str = "alpha") -> None:
+    """
+    New treatment: replace band rFFT real/imag with N(μ, σ) estimated per channel
+    from the original band coefficients, then irFFT.
+    Same 3-case figure format as power-matched noise.
+    """
+    third = "N(μ,σ)\nPerturb"
+    _draw_three_condition_case(
+        os.path.join(out_dir, "group2_pert_caseA_same_as_zero.png"),
+        f"Group 2-Pert-A (PREDICTION, band={band})",
+        "Acc_perturb ≈ Acc_zero  (N(μ,σ) replace ≈ zeroing)",
+        "Method: per channel, rFFT → band real/imag → μ,σ → replace with N(μ,σ) → irFFT.\n"
+        "Interpretation: reshuffling coeffs under the band's own mean/std does not beat zeroing.\n"
+        "Phase/structure of the original band was critical; matching local coeff stats is not enough.",
+        top1=np.array([28.0, 20.0, 20.1]),
+        top5=np.array([58.0, 45.0, 45.2]),
+        third_label=third,
+        delta_name="Perturb",
+    )
+    _draw_three_condition_case(
+        os.path.join(out_dir, "group2_pert_caseB_higher_than_zero.png"),
+        f"Group 2-Pert-B (PREDICTION, band={band})",
+        "Acc_perturb > Acc_zero  (N(μ,σ) improves vs zeroing)",
+        "Method: per channel, replace band coeffs by N(μ,σ) from original band stats.\n"
+        "Interpretation: preserving band coefficient mean/variance helps the decoder more than silence.\n"
+        "Part of the zeroing drop may come from losing that band's amplitude distribution, not only phase.",
+        top1=np.array([28.0, 18.0, 24.5]),
+        top5=np.array([58.0, 40.0, 51.0]),
+        third_label=third,
+        delta_name="Perturb",
+    )
+    _draw_three_condition_case(
+        os.path.join(out_dir, "group2_pert_caseC_lower_than_zero.png"),
+        f"Group 2-Pert-C (PREDICTION, band={band})",
+        "Acc_perturb < Acc_zero  (N(μ,σ) hurts more than zeroing)",
+        "Method: per channel, replace band coeffs by N(μ,σ) from original band stats.\n"
+        "Interpretation: random draws with the band's μ/σ act as structured interference.\n"
+        "Worse than zero ⇒ decoder is disrupted by mismatched phase under realistic band amplitude stats.",
+        top1=np.array([28.0, 22.0, 14.5]),
+        top5=np.array([58.0, 48.0, 34.0]),
+        third_label=third,
+        delta_name="Perturb",
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Draw predicted Group1 + Group2 figures")
+    parser.add_argument("--out_dir", default="analysis/predicted_figures", type=str)
+    parser.add_argument("--band", default="alpha", type=str, help="example band label for Group 2")
+    args = parser.parse_args()
+
+    os.makedirs(args.out_dir, exist_ok=True)
+    print("=== Group 1: band importance (ori vs zero) ===")
+    draw_group1_band_importance(args.out_dir)
+    print("=== Group 2: power-matched noise vs zero (3 cases) ===")
+    draw_group2_noise_scenarios(args.out_dir, band=args.band)
+    print("=== Group 2-Pert: N(μ,σ) band perturb vs zero (3 cases) ===")
+    draw_group2_mu_sigma_perturb_scenarios(args.out_dir, band=args.band)
+    print("\nAll predicted figures written to:", args.out_dir)
+
+
+if __name__ == "__main__":
+    main()

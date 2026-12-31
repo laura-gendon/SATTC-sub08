@@ -60,11 +60,12 @@ class EEGPreImageDataset(Dataset):
             else:
                 eeg_data_path = os.path.join(subject_dir, "test.npy")
 
-            eeg_data = np.load(eeg_data_path)
-            # shape: (1654, 10, 4, 63, 250)
-            if self.average:
-                # shape: (1654, 10, 63, 250)
+            eeg_data = np.load(eeg_data_path, mmap_mode="r")
+            # Things-EEG train/test: (n_obj, n_img, n_rep, n_ch, n_time) when unaveraged
+            if self.average and eeg_data.ndim == 5:
                 eeg_data = np.mean(eeg_data, axis=2)
+            else:
+                eeg_data = np.array(eeg_data, dtype=np.float32)
             # select channels
             if len(selected_channels) > 0:
                 selected_idx = [self.all_channels.index(ch) for ch in selected_channels]

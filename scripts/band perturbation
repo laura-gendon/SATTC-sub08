@@ -1,0 +1,208 @@
+"""
+Perturb selected EEG bands by replacing rFFT real/imag coeffs with N(μ, σ).
+
+Per channel (last-but-one axis is channel when data is (..., Ch, T); we treat
+every leading index + channel as an independent spectrum):
+
+  1) rFFT along time
+  2) take target-band complex coefficients
+  3) pool all real & imag parts → mean μ, std σ
+  4) replace every real and imag coeff by independent draws ~ N(μ, σ)
+  5) irFFT back to time domain
+
+Bands (Hz) — same as other scripts:
+  delta, theta, alpha, beta, low_gamma, gamma, high_gamma
+
+Usage:
+  python "scripts/band perturbation" --bands alpha
+  python "scripts/band perturbation" --bands beta --sub_ids 8
+  python "scripts/band perturbation" --all_bands_separately
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+from typing import Iterable
+
+import numpy as np
+
+EEG_BANDS: dict[str, tuple[float, float]] = {
+    "delta": (0.5, 4.0),
+    "theta": (4.0, 8.0),
+    "alpha": (8.0, 13.0),
+    "beta": (13.0, 30.0),
+    "low_gamma": (30.0, 45.0),
+    "gamma": (45.0, 70.0),
+    "high_gamma": (70.0, 100.0),
+}
+
+BAND_NAMES = list(EEG_BANDS.keys())
+
+
+def _normalize_band_names(band_names: Iterable[str]) -> list[str]:
+    names = [n.lower().strip().replace("-", "_") for n in band_names]
+    for name in names:
+        if name not in EEG_BANDS:
+            raise ValueError(f"Unknown band '{name}'. Choose from: {BAND_NAMES}")
+    return names
+
+
+def _band_mask(freqs: np.ndarray, band_names: list[str]) -> np.ndarray:
+    mask = np.zeros_like(freqs, dtype=bool)
+    for name in band_names:
+        f_lo, f_hi = EEG_BANDS[name]
+        mask |= (freqs >= f_lo) & (freqs < f_hi)
+    return mask
+
+
+def replace_bands_with_mu_sigma_perturbation(
+    x: np.ndarray,
+    sfreq: float,
+    band_names: Iterable[str],
+    rng: np.random.Generator | None = None,
+) -> np.ndarray:
+    """
+    For each spectrum along the last axis, and for each selected band:
+      - collect real & imag of band bins
+      - μ, σ from those values (per leading index / channel)
+      - replace real & imag with i.i.d. N(μ, σ)
+    """
+    names = _normalize_band_names(band_names)
+    if rng is None:
+        rng = np.random.default_rng()
+
+    x = np.asarray(x, dtype=np.float64)
+    spectrum = np.fft.rfft(x, axis=-1)
+    freqs = np.fft.rfftfreq(x.shape[-1], d=1.0 / sfreq)
+
+    for name in names:
+        mask = _band_mask(freqs, [name])
+        if not np.any(mask):
+            continue
+
+        band_spec = spectrum[..., mask]  # (..., n_bins) complex
+        re = band_spec.real
+        im = band_spec.imag
+
+        # Pool real & imag for stats: shape (..., n_bins * 2)
+        pooled = np.concatenate([re, im], axis=-1)
+        mu = pooled.mean(axis=-1, keepdims=True)
+        sigma = pooled.std(axis=-1, keepdims=True)
+        sigma = np.maximum(sigma, 1e-12)
+
+        new_re = rng.normal(loc=mu, scale=sigma, size=re.shape)
+        new_im = rng.normal(loc=mu, scale=sigma, size=im.shape)
+        spectrum[..., mask] = new_re + 1j * new_im
+
+        if mask[0]:
+            spectrum[..., 0] = spectrum[..., 0].real
+        if x.shape[-1] % 2 == 0 and mask[-1]:
+            spectrum[..., -1] = spectrum[..., -1].real
+
+    return np.fft.irfft(spectrum, n=x.shape[-1], axis=-1)
+
+
+def replace_all_bands_separately(
+    x: np.ndarray,
+    sfreq: float,
+    rng: np.random.Generator | None = None,
+) -> dict[str, np.ndarray]:
+    if rng is None:
+        rng = np.random.default_rng()
+    return {
+        name: replace_bands_with_mu_sigma_perturbation(x, sfreq, [name], rng=rng)
+        for name in BAND_NAMES
+    }
+
+
+def process_npy(
+    input_path: str,
+    output_path: str,
+    sfreq: float,
+    band_names: list[str],
+    rng: np.random.Generator,
+) -> None:
+    data = np.load(input_path)
+    filtered = replace_bands_with_mu_sigma_perturbation(
+        data, sfreq=sfreq, band_names=band_names, rng=rng
+    )
+    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+    np.save(output_path, filtered.astype(data.dtype))
+    print(f"  saved {output_path}  shape={filtered.shape}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Perturb EEG bands by replacing rFFT coeffs with N(μ, σ)"
+    )
+    parser.add_argument(
+        "--input_dir",
+        default="./data/things_eeg/preprocessed_eeg",
+        type=str,
+    )
+    parser.add_argument("--output_dir", default=None, type=str)
+    parser.add_argument("--bands", nargs="+", choices=BAND_NAMES, default=None)
+    parser.add_argument("--all_bands_separately", action="store_true")
+    parser.add_argument("--sfreq", default=250, type=float)
+    parser.add_argument("--sub_ids", nargs="+", type=int, default=None)
+    parser.add_argument("--seed", default=20200220, type=int)
+    args = parser.parse_args()
+
+    if args.all_bands_separately and args.bands:
+        parser.error("Use either --bands or --all_bands_separately, not both.")
+    if not args.all_bands_separately and not args.bands:
+        parser.error("Specify --bands or --all_bands_separately.")
+
+    if args.output_dir is None:
+        if args.all_bands_separately:
+            args.output_dir = f"{args.input_dir.rstrip('/\\')}_pert_mu_sigma_each_band"
+        else:
+            band_tag = "-".join(args.bands)
+            args.output_dir = f"{args.input_dir.rstrip('/\\')}_pert_mu_sigma_{band_tag}"
+
+    sub_dirs = sorted(
+        d
+        for d in os.listdir(args.input_dir)
+        if d.startswith("sub-") and os.path.isdir(os.path.join(args.input_dir, d))
+    )
+    if args.sub_ids:
+        wanted = {f"sub-{i:02d}" for i in args.sub_ids}
+        sub_dirs = [d for d in sub_dirs if d in wanted]
+    if not sub_dirs:
+        raise FileNotFoundError(f"No subject folders found under {args.input_dir}")
+
+    rng = np.random.default_rng(args.seed)
+    print(f"method=mu_sigma_band_perturb, sfreq={args.sfreq}, seed={args.seed}")
+    print(f"bands={BAND_NAMES if args.all_bands_separately else args.bands}")
+    print(f"input : {args.input_dir}")
+    print(f"output: {args.output_dir}")
+
+    for sub_dir in sub_dirs:
+        print(f"\n{sub_dir}")
+        sub_in = os.path.join(args.input_dir, sub_dir)
+        sub_out = os.path.join(args.output_dir, sub_dir)
+
+        for split in ("train", "test"):
+            in_path = os.path.join(sub_in, f"{split}.npy")
+            if not os.path.isfile(in_path):
+                print(f"  skip missing {in_path}")
+                continue
+
+            if args.all_bands_separately:
+                data = np.load(in_path)
+                ablated = replace_all_bands_separately(data, sfreq=args.sfreq, rng=rng)
+                for band_name, filtered in ablated.items():
+                    out_path = os.path.join(sub_out, band_name, f"{split}.npy")
+                    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+                    np.save(out_path, filtered.astype(data.dtype))
+                    print(f"  saved {out_path}  shape={filtered.shape}")
+            else:
+                out_path = os.path.join(sub_out, f"{split}.npy")
+                process_npy(in_path, out_path, args.sfreq, args.bands, rng)
+
+    print("\nDone.")
+
+
+if __name__ == "__main__":
+    main()

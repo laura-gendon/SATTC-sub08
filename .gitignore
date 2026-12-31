@@ -1,13 +1,53 @@
+# IDE / OS / caches
 .vscode
 __pycache__
+*.pyc
+.DS_Store
+.pytest_cache
 
-results
-data/*
-!data/.gitkeep
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
 
+# Checkpoints and large binary artifacts
 *.pth
+*.pt
+*.ckpt
+*.bin
+*.npy
+*.npz
 *.pdf
 
+# Raw / processed datasets, checkpoints and heavy caches.
+# Keep only small experiment scripts and compact result tables.
+data/*
+!data/.gitkeep
+!data/acc_ori_zero_noise
+!data/acc_zero-bands
+!data/amplitude&phase(orignal)
+!data/amplitude_and_phase_original
+!data/gaussian-noise
+!data/acc_ori_zero_noise_results_*/
+data/acc_ori_zero_noise_staging_*/
+data/amplitude&phase(orignal)_out/
+data/checkpoints/
+data/gaussian-noise_out*/
+data/things_eeg/
+data/.cache/
+*.log
+
+# Experiment results: keep the published SATTC result tables only
+results/*
+!results/sattc_band_sub08/
+!results/sattc_band_sub08/**
+
+# Standalone packaged delivery snapshots (kept outside this repo)
+_delivery_*/
+
+# Local scratch / private material
 reference
 exp
 TODO.md
